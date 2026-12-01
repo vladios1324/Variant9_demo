@@ -1,7 +1,10 @@
 ﻿using Common;
 using HtmlAgilityPack;
+using Newtonsoft.Json;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Timers;
 
 namespace Parser
@@ -32,12 +35,41 @@ namespace Parser
             if (period != "")
                 Month = Convert.ToInt32(period);
 
+            SyncGetContent();
+
             Timer = new System.Timers.Timer(TimeUpdate * 1000);
             Timer.Elapsed += TimerTick;
             Timer.Start();
 
+            StartServer();
+
             Console.Read();
             Trace.Flush();
+        }
+
+        public static void StartServer()
+        {
+            IPAddress iPAddress = IPAddress.Parse("127.0.0.1");
+            IPEndPoint endPoint = new IPEndPoint(iPAddress, 5000);
+            Socket SListener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            SListener.Bind(endPoint);
+            SListener.Listen(10);
+
+            while(true)
+            {
+                Socket Handler = SListener.Accept();
+                byte[] Bytes = new byte[409600];
+                int ByteLength = Handler.Receive(Bytes);
+                string Message = Encoding.UTF8.GetString(Bytes, 0, ByteLength);
+                Command Command = JsonConvert.DeserializeObject<Command>(Message);
+
+                if(Command.Message == "start")
+                {
+                    string Response = JsonConvert.SerializeObject(News);
+                    Bytes = Encoding.UTF8.GetBytes(Response);
+                    Handler.Send(Bytes);
+                }
+            }
         }
 
         public static void TimerTick(object sender, ElapsedEventArgs e)
@@ -91,7 +123,7 @@ namespace Parser
                     string Name = ItemsNews.SelectSingleNode(".//h5")?.InnerText ?? "";
                     string Description = ItemsNews.SelectSingleNode(".//p")?.InnerText ?? "";
                     string Date = ItemsNews.SelectSingleNode(".//div[@class='news__date']")?.InnerText ?? "";
-                    string Src = ItemsNews.SelectSingleNode(".//a")?.GetAttributeValue("href", "none") ?? "";
+                    string Src = "https://pspu.ru/about_the_university/news" + ItemsNews.SelectSingleNode(".//a")?.GetAttributeValue("href", "none") ?? "";
 
                     Trace.WriteLine(Src);
 
